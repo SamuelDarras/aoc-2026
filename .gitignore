@@ -1,3 +1,5 @@
 compile_commands.json
 input.txt
 main
+main-dbg
+.session
