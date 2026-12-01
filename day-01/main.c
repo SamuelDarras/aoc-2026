@@ -12,7 +12,7 @@ typedef struct {
 int entryCmp(const void *l, const void *r) {
     int l_v = ((Entry *)l)->value;
     int r_v = ((Entry *)r)->value;
-    return l_v - r_v;
+    return r_v - l_v;
 }
 
 int main(int argc, char *argv[]) {
