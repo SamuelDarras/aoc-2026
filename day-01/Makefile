@@ -9,10 +9,10 @@ run-dbg: main-dbg input.txt
 	./$< input.txt
 
 main: main.c
-	clang $< -std=c23 -o $@ -Wall -Wextra -pedantic -O3 -DTIME_IT
+	bear -- clang $< -std=c23 -o $@ -Wall -Wextra -pedantic -O3 -DTIME_IT
 
 main-dbg: main.c
-	clang $< -std=c23 -o $@ -Wall -Wextra -pedantic -ggdb
+	bear -- clang $< -std=c23 -o $@ -Wall -Wextra -pedantic -ggdb
 
 init:
 	@set -e; \
