@@ -51,16 +51,18 @@ int main(int argc, char *argv[]) {
         Pos p = set[i].key;
         // printf("Try: {.x = %d, .y = %d}\n", p.x, p.y);
         for (int offset_x = 1; offset_x < width; offset_x++) {
-            Pos right = {p.x + offset_x, p.y};
-            Pos down = {p.x, p.y + offset_x};
-            Pos down_right = {p.x + offset_x, p.y + offset_x};
-            // printf("\t     Right = {.x = %d, .y = %d}\n", right.x, right.y);
-            // printf("\t      Down = {.x = %d, .y = %d}\n", down.x, down.y);
-            // printf("\tDown Right = {.x = %d, .y = %d}\n", down_right.x,
-            //        down_right.y);
-            if (hmgeti(set, right) >= 0 && hmgeti(set, down) >= 0 &&
-                hmgeti(set, down_right) >= 0) {
-                count++;
+            for (int offset_y = 0; offset_y < height - 1; offset_y++) {
+                Pos right = {p.x + offset_x, p.y + offset_y};
+                Pos down = {p.x - offset_y, p.y + offset_x};
+                Pos down_right = {down.x + offset_x, down.y + offset_y};
+                // printf("\t     Right = {.x = %d, .y = %d}\n", right.x, right.y);
+                // printf("\t      Down = {.x = %d, .y = %d}\n", down.x, down.y);
+                // printf("\tDown Right = {.x = %d, .y = %d}\n", down_right.x,
+                //        down_right.y);
+                if (hmgeti(set, right) >= 0 && hmgeti(set, down) >= 0 &&
+                    hmgeti(set, down_right) >= 0) {
+                    count++;
+                }
             }
         }
     }
