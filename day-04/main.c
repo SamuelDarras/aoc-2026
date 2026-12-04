@@ -1,56 +1,42 @@
+#ifdef TIME_IT
 #define _GNU_SOURCE
+#include <sys/time.h>
+#endif
+
 #define STB_DS_IMPLEMENTATION
 #include "../stb_ds.h"
 #include <stdio.h>
 
-#ifdef TIME_IT
-#include <sys/time.h>
-#endif
-
-int produce_instruction_len(int barcode_len, char *line) {
+int produce_instruction_len(int barcode_len, char *barcode) {
     int start = 0;
-    int end = 0;
-    bool in_span = false;
-    for (int i = 0; i < barcode_len; i++) {
-        if (!in_span && line[i] == '?') {
-            start++;
-        } else {
-            in_span = true;
-        }
-        if (in_span && line[i] != '?') {
-            end = i;
-        }
+    while (start < barcode_len && barcode[start] == '?') {
+        start++;
     }
-    if (start >= end) {
-        return 1;
-    }
+    if (start == barcode_len)
+        return barcode_len;
 
-    int best = end - start + 1;
-    for (int i = end - start + 1; i > 0; i--) {
+    int best = barcode_len;
+    for (int i = barcode_len - start; i > 0; i--) {
+        int repetitions = barcode_len / i;
+
         bool ok = true;
-        for (int j = 0; j < i; j++) {
-            int left_check_start = start;
-            int left_offset = left_check_start + j;
-            char left = line[left_offset];
+        for (int j = 0; j < i && ok; j++) {
+            char left = barcode[start + j];
 
-            bool repeat_ok = true;
-            for (int k = 1; k < (barcode_len * 2) / i; k++) {
-                int right_check_start = start + i * k;
-                int right_offset = right_check_start + j;
-                char right = line[right_offset];
-                if (left == '?') {
-                    left = right;
-                }
-                if (right_offset >= barcode_len || left == '?' ||
-                    right == '?' || left == right) {
-                    continue;
-                }
-                repeat_ok = false;
-                break;
+            if (left == '?') {
+                continue;
             }
-            if (!repeat_ok) {
-                ok = false;
-                break;
+
+            for (int k = 1; k < repetitions; k++) {
+                int right_offset = start + j + i * k;
+                if (right_offset >= barcode_len)
+                    break;
+
+                char right = barcode[right_offset];
+                if (right != '?' && left != right) {
+                    ok = false;
+                    break;
+                }
             }
         }
         if (ok) {
@@ -61,6 +47,8 @@ int produce_instruction_len(int barcode_len, char *line) {
 }
 
 int main(int argc, char *argv[]) {
+    (void)argc;
+
     FILE *file = fopen(argv[1], "r");
 
 #ifdef TIME_IT
@@ -75,7 +63,7 @@ int main(int argc, char *argv[]) {
     size_t read;
 
     while ((read = getline(&line, &len, file)) != (size_t)-1) {
-        for (int i = 0; i < read - 1; i++) {
+        for (int i = 0; i < (int)read - 1; i++) {
             arrput(barcode, line[i]);
         }
     }
@@ -91,6 +79,7 @@ int main(int argc, char *argv[]) {
 
     printf("Sum = %d\n", sum);
 
+    arrfree(barcode);
     fclose(file);
     free(line);
 }
