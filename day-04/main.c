@@ -1,5 +1,6 @@
-#ifdef TIME_IT
 #define _GNU_SOURCE
+
+#ifdef TIME_IT
 #include <sys/time.h>
 #endif
 
