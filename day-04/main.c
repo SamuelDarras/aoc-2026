@@ -68,14 +68,19 @@ int main(int argc, char *argv[]) {
     gettimeofday(&tval_before, NULL);
 #endif
 
+    char *barcode = NULL;
+
     char *line;
     size_t len;
     size_t read;
 
-    int sum = 0;
     while ((read = getline(&line, &len, file)) != (size_t)-1) {
-        sum += produce_instruction_len(read - 1, line);
+        for (int i = 0; i < read - 1; i++) {
+            arrput(barcode, line[i]);
+        }
     }
+
+    int sum = produce_instruction_len(arrlen(barcode), barcode);
 
 #ifdef TIME_IT
     gettimeofday(&tval_after, NULL);
