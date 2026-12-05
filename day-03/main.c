@@ -1,4 +1,8 @@
 #define _GNU_SOURCE
+
+#define SD_PROC_IMPL
+#include "../sd_proc.h"
+
 #define STB_DS_IMPLEMENTATION
 #include "../stb_ds.h"
 #include <stdio.h>
@@ -19,64 +23,19 @@ typedef struct {
     Pos key;
 } Entry;
 
-int main(int argc, char *argv[]) {
-    FILE *file = fopen(argv[1], "r");
-    int proc_count = 6;
-    if (argc == 3) {
-        proc_count = atoi(argv[2]);
-    }
-
-#ifdef TIME_IT
-    struct timeval tval_before, tval_after, tval_result;
-    gettimeofday(&tval_before, NULL);
-#endif
-
-    Entry *set = NULL;
-
-    char *line;
-    size_t len;
-    size_t read_bytes;
-
+typedef struct {
+    Entry *set;
     int width, height;
+} WorkData;
 
-    int y = 0;
-    while ((read_bytes = getline(&line, &len, file)) != (size_t)-1) {
-        if (y == 0) {
-            width = read_bytes - 1;
-        }
-        for (int x = 0; x < read_bytes - 1; x++) {
-            if (line[x] == '#') {
-                Entry e = {.key = {x, y}};
-                hmputs(set, e);
-            }
-        }
-        y++;
-    }
-    height = y;
+void work(SdContext ctx) {
+    WorkData *wd = ctx.user_data;
+    int proc_id = ctx.proc_id;
+    int proc_count = ctx.proc_count;
+    Entry *set = wd->set;
+    int width = wd->width;
+    int height = wd->height;
 
-    int *pids = malloc(proc_count * sizeof(int));
-    int proc_id;
-    int fds[2];
-    pipe(fds);
-    for (int proc = 0; proc < proc_count; proc++) {
-        int pid = fork();
-        switch (pid) {
-        case -1:
-            close(fds[0]);
-            close(fds[1]);
-            return -1;
-        case 0:
-            // Child
-            proc_id = proc;
-            close(fds[0]);
-            goto work;
-        default:
-            pids[proc] = pid;
-        }
-    }
-    goto join;
-
-work:
     int count = 0;
     int slice_size = hmlen(set) / proc_count;
     int lower = proc_id * slice_size;
@@ -96,20 +55,45 @@ work:
             }
         }
     }
-    write(fds[1], &count, sizeof(int));
-    close(fds[1]);
-    return 0;
+    write(ctx.fd, &count, sizeof(int));
+}
 
-join:
-    close(fds[1]);
-    int sum = 0;
-    for (int i = 0; i < proc_count; i++) {
-        int result;
-        read(fds[0], &result, sizeof(int));
-        sum += result;
-        waitpid(pids[i], NULL, 0);
+int main(int argc, char *argv[]) {
+    _(argc);
+    FILE *file = fopen(argv[1], "r");
+
+#ifdef TIME_IT
+    struct timeval tval_before, tval_after, tval_result;
+    gettimeofday(&tval_before, NULL);
+#endif
+
+    Entry *set = NULL;
+
+    char *line;
+    size_t len;
+    size_t read_bytes;
+
+    int width, height;
+
+    int y = 0;
+    while ((read_bytes = getline(&line, &len, file)) != (size_t)-1) {
+        if (y == 0) {
+            width = read_bytes - 1;
+        }
+        for (int x = 0; x < (int)read_bytes - 1; x++) {
+            if (line[x] == '#') {
+                Entry e = {.key = {x, y}};
+                hmputs(set, e);
+            }
+        }
+        y++;
     }
-    close(fds[0]);
+    height = y;
+
+    int n_proc = 10;
+    WorkData wd = {.width = width, .height = height, .set = set};
+    int sum;
+    sd_proc_launch(work, n_proc, (void *)&wd, sd_join_sum, &sum);
 
 #ifdef TIME_IT
     gettimeofday(&tval_after, NULL);
