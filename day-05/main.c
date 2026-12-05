@@ -135,32 +135,23 @@ int main(int argc, char *argv[]) {
     size_t read = getline(&line, &len, file);
     (void)read;
 
-    Entry *set = NULL;
+    int *queue = NULL;
+    arrpush(queue, 0);
+    Entry *seen = NULL;
 
     int op_count;
     Op *ops = decode(line, &op_count);
-    for (int i = -1; i < op_count; i++) {
-        for (int j = -1; j < op_count; j++) {
-            for (int k = -1; k < op_count; k++) {
-                int result = 0;
-                if (i >= 0) {
-                    result = exec_Op(&ops[i], result);
-                }
-                if (j >= 0) {
-                    result = exec_Op(&ops[j], result);
-                }
-                if (k >= 0) {
-                    result = exec_Op(&ops[k], result);
-                }
-                hmputs(set, (Entry){.key = result});
+    int sum = 0;
+    while (arrlen(queue)) {
+        int x = arrpop(queue);
+        for (int i = 0; i < op_count; i++) {
+            int result = exec_Op(&ops[i], x);
+            if (result <= 9999 && hmgeti(seen, result) == -1) {
+                sum += result;
+                hmputs(seen, (Entry){.key = result});
+                arrpush(queue, result);
             }
         }
-    }
-
-    int sum = 0;
-    for (int i = 0; i < hmlen(set); i++) {
-        Entry e = set[i];
-        sum += e.key;
     }
 
 #ifdef TIME_IT
@@ -172,7 +163,6 @@ int main(int argc, char *argv[]) {
 
     printf("Sum = %d\n", sum);
 
-    hmfree(set);
     free(ops);
     fclose(file);
     free(line);
