@@ -8,7 +8,7 @@
 #endif
 
 typedef struct {
-    enum {
+    enum : char {
         Append,
         Multiply,
         Divide,
@@ -18,16 +18,16 @@ typedef struct {
     } Kind;
     union {
         struct {
-            int op;
+            char op;
         } Append;
         struct {
-            int op;
+            char op;
         } Multiply;
         struct {
-            int op;
+            char op;
         } Divide;
         struct {
-            int from, to;
+            char from, to;
         } Replace;
     } as;
 } Op;
@@ -131,11 +131,12 @@ int main(int argc, char *argv[]) {
     size_t len;
     getline(&line, &len, file);
 
+    Op *ops = decode(line);
+
     int *queue = NULL;
     arrpush(queue, 0);
     Entry *seen = NULL;
 
-    Op *ops = decode(line);
     int sum = 0;
     while (arrlen(queue)) {
         int x = arrpop(queue);
