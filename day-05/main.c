@@ -19,13 +19,7 @@ typedef struct {
     union {
         struct {
             char op;
-        } Append;
-        struct {
-            char op;
-        } Multiply;
-        struct {
-            char op;
-        } Divide;
+        } Append, Multiply, Divide;
         struct {
             char from, to;
         } Replace;
@@ -55,12 +49,11 @@ start:
         } else if (buffer[0] == 'b') {
             op = (Op){.Kind = Bksp};
         } else if (buffer_idx > 1 && buffer[1] == '-') {
-            op = (Op){.Kind = Replace,
-                      .as = {.Replace = {.from = atoi(&buffer[0]),
-                                         .to = atoi(&buffer[3])}}};
+            op = (Op){Replace, .as = {.Replace = {.from = atoi(buffer),
+                                                  .to = atoi(buffer + 3)}}};
         } else {
-            int operand = atoi(&buffer[1]);
-            int kind = -1;
+            int operand = atoi(buffer + 1);
+            int kind = Append;
             switch (buffer[0]) {
             case '*':
                 kind = Multiply;
@@ -68,10 +61,8 @@ start:
             case '/':
                 kind = Divide;
                 break;
-            default:
-                kind = Append;
             }
-            op = (Op){.Kind = kind, {{operand}}};
+            op = (Op){kind, {{operand}}};
         }
         arrpush(ops, op);
 
@@ -96,13 +87,11 @@ int exec_Op(Op *op, int on) {
         return on * op->as.Multiply.op;
     case Divide:
         return on / op->as.Divide.op;
-        break;
     case Replace:
         int written = sprintf(buffer, "%d", on);
         for (int i = 0; i < written; i++) {
-            if (buffer[i] == '0' + op->as.Replace.from) {
+            if (buffer[i] == '0' + op->as.Replace.from)
                 buffer[i] = '0' + op->as.Replace.to;
-            }
         }
         return atoi(buffer);
     case Octal:
@@ -110,7 +99,6 @@ int exec_Op(Op *op, int on) {
         return atoi(buffer);
     case Bksp:
         return on / 10;
-        break;
     }
 }
 
