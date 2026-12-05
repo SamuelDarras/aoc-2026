@@ -16,96 +16,92 @@ typedef struct {
         Octal,
         Bksp,
     } Kind;
-    int operand1;
-    int operand2;
+    union {
+        struct {
+            int op;
+        } Append;
+        struct {
+            int op;
+        } Multiply;
+        struct {
+            int op;
+        } Divide;
+        struct {
+            int from, to;
+        } Replace;
+    } as;
 } Op;
 
-Op *decode(char *line, int *o_op_count) {
-    Op *ops = malloc(32 * sizeof(Op));
-    int ops_idx = 0;
-    char *ptr = line - 1;
+Op *decode(char *line) {
+    Op *ops = NULL;
+    char *ptr = line;
     char buffer[16];
     int buffer_idx = 0;
 
     bool in_op = false;
 start:
-    ptr++;
     switch (*ptr) {
     case '\n':
         return ops;
     case '[':
         in_op = true;
-        goto start;
+        break;
     case ']':
+        buffer[buffer_idx] = '\0';
         in_op = false;
-        (*o_op_count)++;
+        Op op;
         if (buffer[0] == 'o') {
-            ops[ops_idx++] = (Op){.Kind = Octal};
+            op = (Op){.Kind = Octal};
         } else if (buffer[0] == 'b') {
-            ops[ops_idx++] = (Op){.Kind = Bksp};
+            op = (Op){.Kind = Bksp};
         } else if (buffer_idx > 1 && buffer[1] == '-') {
-            ops[ops_idx++] = (Op){.Kind = Replace,
-                                  .operand1 = atoi(&buffer[0]),
-                                  .operand2 = atoi(&buffer[3])};
-        } else if (buffer[0] == '*') {
-            ops[ops_idx++] =
-                (Op){.Kind = Multiply, .operand1 = atoi(&buffer[1])};
-        } else if (buffer[0] == '/') {
-            ops[ops_idx++] = (Op){.Kind = Divide, .operand1 = atoi(&buffer[1])};
+            op = (Op){.Kind = Replace,
+                      .as = {.Replace = {.from = atoi(&buffer[0]),
+                                         .to = atoi(&buffer[3])}}};
         } else {
-            ops[ops_idx++] = (Op){.Kind = Append, .operand1 = atoi(buffer)};
+            int operand = atoi(&buffer[1]);
+            int kind = -1;
+            switch (buffer[0]) {
+            case '*':
+                kind = Multiply;
+                break;
+            case '/':
+                kind = Divide;
+                break;
+            default:
+                kind = Append;
+            }
+            op = (Op){.Kind = kind, {{operand}}};
         }
+        arrpush(ops, op);
 
         buffer_idx = 0;
-        goto start;
-    default: {
-        if (in_op) {
+        break;
+    default:
+        if (in_op && buffer_idx < (int)sizeof(buffer) - 1) {
             buffer[buffer_idx++] = *ptr;
         }
-        goto start;
-    }
-    }
-    return NULL;
-}
-
-void print_Op(Op *op) {
-    switch (op->Kind) {
-    case Append:
-        printf("Append (%d)", op->operand1);
-        break;
-    case Multiply:
-        printf("Multiply (%d)", op->operand1);
-        break;
-    case Divide:
-        printf("Divide (%d)", op->operand1);
-        break;
-    case Replace:
-        printf("Replace (%d, %d)", op->operand1, op->operand2);
-        break;
-    case Octal:
-        printf("Octal");
-        break;
-    case Bksp:
-        printf("Bksp");
         break;
     }
+    ptr++;
+    goto start;
 }
 
 int exec_Op(Op *op, int on) {
-    char buffer[32];
+    char buffer[5];
     switch (op->Kind) {
     case Append:
-        return on * 10 + op->operand1;
+        return on * 10 + op->as.Append.op;
     case Multiply:
-        return on * op->operand1;
+        return on * op->as.Multiply.op;
     case Divide:
-        return on / op->operand1;
+        return on / op->as.Divide.op;
         break;
     case Replace:
         int written = sprintf(buffer, "%d", on);
         for (int i = 0; i < written; i++) {
-            if (buffer[i] == '0' + op->operand1) {
-                buffer[i] = '0' + op->operand2;
+            if (buffer[i] == '0' + op->as.Replace.from) {
+                buffer[i] = '0' + op->as.Replace.to;
             }
         }
         return atoi(buffer);
@@ -123,6 +119,7 @@ typedef struct {
 } Entry;
 
 int main(int argc, char *argv[]) {
+    (void)argc;
     FILE *file = fopen(argv[1], "r");
 
 #ifdef TIME_IT
@@ -132,19 +129,17 @@ int main(int argc, char *argv[]) {
 
     char *line;
     size_t len;
-    size_t read = getline(&line, &len, file);
-    (void)read;
+    getline(&line, &len, file);
 
     int *queue = NULL;
     arrpush(queue, 0);
     Entry *seen = NULL;
 
-    int op_count;
-    Op *ops = decode(line, &op_count);
+    Op *ops = decode(line);
     int sum = 0;
     while (arrlen(queue)) {
         int x = arrpop(queue);
-        for (int i = 0; i < op_count; i++) {
+        for (int i = 0; i < arrlen(ops); i++) {
             int result = exec_Op(&ops[i], x);
             if (result <= 9999 && hmgeti(seen, result) == -1) {
                 sum += result;
@@ -163,7 +158,10 @@ int main(int argc, char *argv[]) {
 
     printf("Sum = %d\n", sum);
 
-    free(ops);
+    arrfree(ops);
+    arrfree(queue);
+    hmfree(seen);
+
     fclose(file);
     free(line);
 }
