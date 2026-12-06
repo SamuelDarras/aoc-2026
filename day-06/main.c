@@ -21,11 +21,17 @@ typedef struct {
     AdjacencyEntry *value;
 } GraphNode;
 
+typedef struct {
+    int key;
+    int value;
+} Distance;
+
 static void ensure_node(GraphNode **graph, int id) {
     if (!hmgetp_null(*graph, id))
         hmput(*graph, id, NULL);
 }
 
+// Dont look, it's just a FSM using gotos...
 void decode_line(char *line, GraphNode **graph) {
     int from;
     AdjacencyEntry *to = NULL;
@@ -42,16 +48,14 @@ state_from_id:
         from = atoi(buffer);
         buffer_idx = 0;
         goto state_dash;
-    } else {
-        goto error;
     }
+    goto error;
 state_dash:
     if (*line == '-') {
         line++;
         goto state_to;
     }
     goto error;
-
 state_to:
     if (*line >= '0' && *line <= '9') {
         buffer[buffer_idx++] = *line;
@@ -94,13 +98,10 @@ state_end:
     hmfree(to);
     return;
 error:
+    printf("Incorrect input!\n");
 }
 
-typedef struct {
-    int key;
-    int value;
-} Distance;
-
+/// Return distance from node `from` to every other
 Distance *bfs(GraphNode *graph, int from) {
     int *queue = NULL;
     Distance *distances = NULL;
@@ -114,10 +115,6 @@ Distance *bfs(GraphNode *graph, int from) {
     int head = 0;
     while (head < arrlen(queue)) {
         int node_id = queue[head++];
-
-        // if (node_id == to) {
-        //     break;
-        // }
 
         GraphNode *node = hmgetp(graph, node_id);
 
@@ -149,6 +146,75 @@ Distance *bfs(GraphNode *graph, int from) {
     return distances;
 }
 
+typedef struct {
+    int x;
+    int y;
+} Pos;
+typedef struct {
+    int key;
+    Pos value;
+} GridCoordinates;
+
+/// Give the list of intersections between the `centers` with `distances`.
+/// `distances` contains the distances from each center to the target.
+Pos *intersect(GridCoordinates *centers, int *distances) {
+    Pos *result = NULL;
+
+    int count = arrlen(distances);
+    int cx = centers[0].value.x;
+    int cy = centers[0].value.y;
+    int d = distances[0];
+
+    for (int dx = -d; dx <= d; dx++) {
+        int dy = d - abs(dx);
+
+        int x = cx + dx;
+
+        int y_1 = cy + dy;
+        int y_2 = cy - dy;
+
+        bool valid = true;
+
+        // Top half of the diamond
+        for (int i = 1; i < count; i++) {
+            int xdist = abs(x - centers[i].value.x);
+            int ydist = abs(y_1 - centers[i].value.y);
+
+            if (xdist + ydist != distances[i]) {
+                valid = false;
+                break;
+            }
+        }
+
+        if (valid) {
+            arrpush(result, ((Pos){x, y_1}));
+        }
+
+        // Lower half of the diamond.
+        // If `dy == 0`, we're at the left and right corners of the diamond,
+        // already checked before.
+        if (dy != 0) {
+            valid = true;
+
+            for (int i = 1; i < count; i++) {
+                int xdist = abs(x - centers[i].value.x);
+                int ydist = abs(y_2 - centers[i].value.y);
+
+                if (xdist + ydist != distances[i]) {
+                    valid = false;
+                    break;
+                }
+            }
+
+            if (valid) {
+                arrpush(result, ((Pos){x, y_2}));
+            }
+        }
+    }
+
+    return result;
+}
+
 int main(int argc, char *argv[]) {
     FILE *file = fopen(argv[1], "r");
 
@@ -163,53 +229,93 @@ int main(int argc, char *argv[]) {
     size_t len = 0;
     size_t read;
     while ((read = getline(&line, &len, file)) != (size_t)-1) {
-        if (len > 0) {
+        if (read > 0) {
             decode_line(line, &graph);
         }
     }
     fclose(file);
     free(line);
 
-    int *corners = NULL;
-    for (int i = 0; i < hmlen(graph); i++) {
-        if (hmlen(graph[i].value) == 2) {
-            arrpush(corners, graph[i].key);
-            if (arrlen(corners) >= 4) {
-                break;
+    // Register the known centers
+    GridCoordinates *centers = NULL;
+    hmput(centers, 1, ((Pos){47, 30}));
+    hmput(centers, 2, ((Pos){29, 59}));
+    hmput(centers, 3, ((Pos){56, 35}));
+    Distance **bfs_distances = NULL;
+    const int TARGET_ID = 2026;
+    // And their distances to the target (`id = 2026`)
+    int *distances = NULL;
+    for (int i = 0; i < hmlen(centers); i++) {
+        Distance *bfs_distance = bfs(graph, centers[i].key);
+        arrpush(bfs_distances, bfs_distance);
+        arrpush(distances, hmget(bfs_distance, TARGET_ID));
+    }
+
+    Pos *candidates = NULL;
+    int possible_anchor_id = centers[hmlen(centers) - 1].key + 1;
+    while (true) {
+        arrfree(candidates);
+        candidates = intersect(centers, distances);
+        // `candidates` can form a line...
+        //    +
+        //   / \
+        //  /   \
+        // +  A  +
+        //  \   ø \        Here, A and B form a line (ø),
+        //   \ ø   \       we have to find at least another center
+        //    +  B  +      to pinpoint the target.
+        //     \   /
+        //      \ /
+        //       +
+        if (arrlen(candidates) == 1) {
+            break;
+        }
+
+        // ... so look for a new anchor
+        while (true) {
+            // Get the distances to the possible anchor from the known centers
+            int *anchor_distances = NULL;
+            for (int i = 0; i < hmlen(centers); i++) {
+                arrpush(anchor_distances,
+                        hmget(bfs_distances[i], possible_anchor_id));
             }
+            Pos *anchor_candidates = intersect(centers, anchor_distances);
+            arrfree(anchor_distances);
+            // Same as the target: there can be multiple candidates.
+            // In this case, skip to the next id.
+            if (arrlen(anchor_candidates) != 1) {
+                possible_anchor_id++;
+                arrfree(anchor_candidates);
+                arrfree(anchor_distances);
+                continue;
+            }
+            // If there is only one candidate, register it as a new centers,
+            hmput(centers, possible_anchor_id, anchor_candidates[0]);
+            Distance *bfs_distance = bfs(graph, possible_anchor_id);
+            arrfree(anchor_candidates);
+
+            // and register the distances.
+            arrpush(bfs_distances, bfs_distance);
+            arrpush(distances, hmget(bfs_distance, TARGET_ID));
+
+            break;
         }
     }
 
-    Distance *distances[4];
-    distances[0] = bfs(graph, corners[0]);
-    distances[1] = bfs(graph, corners[1]);
-    distances[2] = bfs(graph, corners[2]);
-    distances[3] = bfs(graph, corners[3]);
-    Distance *equidistant = NULL;
+    printf("coords = %d,%d\n", candidates[0].x, candidates[0].y);
 
-    // Keep every nodes at equal distance from two corners
-    for (int i = 0; i < hmlen(distances[0]); i++) {
-        Distance d = distances[0][i];
-
-        int j = hmgeti(distances[1], d.key);
-
-        if (j != -1 && distances[1][j].value == d.value) {
-            hmputs(equidistant, d);
-        }
+    arrfree(distances);
+    hmfree(centers);
+    for (int i = 0; i < arrlen(bfs_distances); i++) {
+        hmfree(bfs_distances[i]);
     }
-    // Then, discard every nodes that are not at the same distance from another
-    // corner
-    for (int i = 0; i < hmlen(equidistant);) {
-        Distance candidate = equidistant[i];
+    arrfree(bfs_distances);
 
-        int j = hmgeti(distances[2], candidate.key);
-
-        if (j == -1 || distances[2][j].value != candidate.value) {
-            hmdel(equidistant, candidate.key);
-        } else {
-            i++;
-        }
+    for (int i = 0; i < hmlen(graph); i++) {
+        hmfree(graph[i].value);
     }
+    hmfree(graph);
+    arrfree(candidates);
 
 #ifdef TIME_IT
     gettimeofday(&tval_after, NULL);
@@ -217,8 +323,4 @@ int main(int argc, char *argv[]) {
     printf("Time elapsed: %ld.%06lds\n", (long int)tval_result.tv_sec,
            (long int)tval_result.tv_usec);
 #endif
-
-    for (int i = 0; i < hmlen(equidistant); i++) {
-        printf("%d@%d\n", equidistant[i].key, equidistant[i].value);
-    }
 }
