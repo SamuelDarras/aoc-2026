@@ -304,6 +304,7 @@ int main(int argc, char *argv[]) {
 
     printf("coords = %d,%d\n", candidates[0].x, candidates[0].y);
 
+    // Release the different arrays and hashmaps.
     arrfree(distances);
     hmfree(centers);
     for (int i = 0; i < arrlen(bfs_distances); i++) {
