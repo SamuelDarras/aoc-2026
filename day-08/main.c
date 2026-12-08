@@ -7,10 +7,16 @@
 #include <sys/time.h>
 #endif
 
-void step(char **buffer, int n) {
-    for (int i = 0; i < n; i++) {
-        arrpush(*buffer, (*buffer)[2 * (n - 1) - i]);
+long long comming_from(long long x, long long seed_len) {
+    long long step = 1;
+    long long acc = seed_len;
+
+    while (acc + step <= x) {
+        acc += step;
+        step++;
     }
+    long long spot = x - acc;
+    return 2 * step - 2 - spot;
 }
 
 int main(int argc, char *argv[]) {
@@ -25,17 +31,18 @@ int main(int argc, char *argv[]) {
     size_t len;
     getline(&line, &len, file);
 
-    char *buffer = NULL;
+    char *seed = NULL;
     char *ptr = strchr(line, ':');
     ptr += 2;
     while (*ptr != '\n') {
-        arrpush(buffer, *(ptr++));
+        arrpush(seed, *(ptr++));
     }
     free(line);
+    int seed_len = arrlen(seed);
 
     getline(&line, &len, file);
     ptr = strchr(line, ':');
-    int passwd_start = atoi(ptr + 1);
+    long long passwd_start = atoi(ptr + 1);
     free(line);
 
     getline(&line, &len, file);
@@ -44,13 +51,19 @@ int main(int argc, char *argv[]) {
     free(line);
     fclose(file);
 
-    int step_count = 1;
-    while (arrlen(buffer) < passwd_start + passwd_len) {
-        // printf("'%.*s'\n", (int)arrlen(buffer), buffer);
-        step(&buffer, step_count++);
+    passwd_start += 100000000000000;
+    char *pass_password_word = malloc(passwd_len);
+    for (int i = 0; i < passwd_len; i++) {
+        long long temp = passwd_start + i - 1;
+        while (temp >= seed_len) {
+            temp = comming_from(temp, seed_len);
+        }
+        pass_password_word[i] = seed[temp];
     }
+    arrfree(seed);
 
-    printf("pass_password_word=%.*s\n", passwd_len, buffer + passwd_start - 1);
+    printf("pass_password_word=%.*s\n", passwd_len, pass_password_word);
+    free(pass_password_word);
 
 #ifdef TIME_IT
     gettimeofday(&tval_after, NULL);
