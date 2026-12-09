@@ -265,7 +265,7 @@ int main(int argc, char *argv[]) {
         }
     }
 
-    // print_grid(traces, width, height, (Pos){-1, -1});
+    print_grid(traces, width, height, (Pos){-1, -1});
 
     long total_cost = 0;
     for (int x = 0; x < width; x++) {
